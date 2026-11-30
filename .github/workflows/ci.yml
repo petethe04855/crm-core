@@ -1,0 +1,62 @@
+name: crm-core CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Vet & Test crm-core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: 'go.mod'
+          cache: true
+
+      - name: Vet & Test
+        run: |
+          go vet ./...
+          go test -v -count=1 ./...
+
+  notify-discord:
+    name: Notify Discord
+    needs: [test]
+    runs-on: ubuntu-latest
+    if: always() && github.event_name == 'push'
+    steps:
+      - name: Send result to Discord
+        env:
+          WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          RESULT: ${{ needs.test.result }}
+          BRANCH: ${{ github.ref_name }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          ACTOR: ${{ github.actor }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [ -z "$WEBHOOK_URL" ]; then
+            echo "DISCORD_WEBHOOK_URL not set - skipping"
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json, os, urllib.request
+          ok = os.environ["RESULT"] == "success"
+          title = "✅ crm-core CI ผ่าน" if ok else "❌ crm-core CI ไม่ผ่าน"
+          color = 5763719 if ok else 15158332
+          sha = os.environ["SHA"][:7]
+          msg = (os.environ.get("COMMIT_MSG") or "").splitlines()[0]
+          run_url = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['REPO']}/actions/runs/{os.environ['RUN_ID']}"
+          body = f"**Branch:** {os.environ['BRANCH']}\n**Commit:** `{sha}` — {msg}\n**By:** {os.environ['ACTOR']}\n**Status:** {os.environ['RESULT']}"
+          payload = json.dumps({"embeds": [{"title": title, "description": body, "color": color, "url": run_url}]}).encode()
+          req = urllib.request.Request(os.environ["WEBHOOK_URL"], data=payload, headers={"Content-Type": "application/json", "User-Agent": "github-actions"}, method="POST")
+          urllib.request.urlopen(req, timeout=15)
+          PY
