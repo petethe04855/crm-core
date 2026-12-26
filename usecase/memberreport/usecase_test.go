@@ -56,6 +56,9 @@ func TestMemberReport(t *testing.T) {
 	require.NoError(t, err)
 	_, err = ledger.Earn(ctx, domainpoints.EarnCommand{MemberID: a.ID, Points: 20, SourceType: domainpoints.SourceOrder, SourceID: "o2"})
 	require.NoError(t, err)
+	// Pin ledger timestamps inside the queried [Oct, Dec) range so the test
+	// does not depend on the wall clock.
+	require.NoError(t, db.Model(&domainpoints.PointLedger{}).Where("1 = 1").Update("created_at", active).Error)
 
 	uc := memberreport.New(postgres.NewMemberReportRepository(db))
 	from := at(2026, 10, 1, 0)
