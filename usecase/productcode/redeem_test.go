@@ -15,6 +15,7 @@ import (
 	domainproductcode "crm-core/domain/productcode"
 	domainregistration "crm-core/domain/registration"
 	"crm-core/repository/postgres"
+	"crm-core/timeutil"
 	usecasepoints "crm-core/usecase/points"
 
 	"github.com/stretchr/testify/require"
@@ -31,7 +32,7 @@ type redeemEnv struct {
 func newRedeemEnv(t *testing.T) redeemEnv {
 	t.Helper()
 	batches, db := setup(t)
-	clock := time.Now()
+	clock := time.Now().In(timeutil.Bangkok())
 	pts := usecasepoints.New(postgres.NewPointsRepository(db), postgres.NewSettingsRepository(db),
 		usecasepoints.WithEarnRules(postgres.NewEarnRuleRepository(db)))
 	r := NewRedeemer(RedeemerDeps{
